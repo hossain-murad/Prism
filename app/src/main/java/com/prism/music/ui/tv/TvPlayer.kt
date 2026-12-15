@@ -234,6 +234,19 @@ private fun TvBarButton(
 @Composable
 private fun TvDriftingBackdrop(art: String?) {
     val s = LocalAppSettings.current
+    // Settings → Player → Background: one color (the theme's accent, darkening down) or plain draw no cover mesh.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { TvPlayerLayout.load(context); true }
+    val mode by TvPlayerLayout.background.collectAsState()
+    val scheme = MaterialTheme.colorScheme
+    when (mode) {
+        TvPlayerLayout.Background.PLAIN -> { Box(Modifier.fillMaxSize().background(scheme.background)); return }
+        TvPlayerLayout.Background.COLOR -> {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(scheme.background, scheme.primary, 0.45f), scheme.background))))
+            return
+        }
+        TvPlayerLayout.Background.COVER -> Unit
+    }
     val move = com.prism.music.ui.player.meshDrift(s.meshSpeed).takeUnless { s.reduceMotion }
     val drift = androidx.compose.runtime.remember { com.prism.music.ui.player.DriftPhase() }
     if (move != null) androidx.compose.runtime.LaunchedEffect(move.loopMs) {
@@ -468,14 +481,26 @@ object TvPlayerLayout {
 
     fun load(context: android.content.Context) {
         if (loaded) return
-        _mine.value = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean(KEY_MINE, true)
+        val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        _mine.value = p.getBoolean(KEY_MINE, true)
+        _background.value = p.getString(KEY_BACKGROUND, null)?.let { n -> Background.entries.firstOrNull { it.name == n } } ?: Background.COVER
         loaded = true
     }
 
     fun set(context: android.content.Context, mine: Boolean) {
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY_MINE, mine).apply()
         _mine.value = mine
-        loaded = true
+    }
+
+    /** Behind the Modern player (Settings → Player → Background). */
+    enum class Background(val label: String) { COVER("Cover colors"), COLOR("One color"), PLAIN("Plain") }
+    private const val KEY_BACKGROUND = "background"
+    private val _background = kotlinx.coroutines.flow.MutableStateFlow(Background.COVER)
+    val background: kotlinx.coroutines.flow.StateFlow<Background> = _background
+
+    fun setBackground(context: android.content.Context, v: Background) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY_BACKGROUND, v.name).apply()
+        _background.value = v
     }
 }
 
@@ -683,7 +708,7 @@ fun BoxScope.TvActionPanel(title: String, actions: List<TvAction>, modifier: Mod
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Transparent, scheme.background.copy(alpha = 0.85f)))))
     Column(
-        modifier.align(Alignment.CenterEnd).fillMaxHeight().width(400.dp).tvGlass(TvShapes.panelStart, TvPanelOverPage).padding(vertical = 27.dp, horizontal = 24.dp).testTag(TAG_ACTIONS),
+        modifier.align(Alignment.CenterEnd).fillMaxHeight().width(400.dp).tvGlass(TvShapes.panelStart, tvThemePanel(0.97f)).padding(vertical = 27.dp, horizontal = 24.dp).testTag(TAG_ACTIONS),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(title, style = MaterialTheme.typography.headlineSmall, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)

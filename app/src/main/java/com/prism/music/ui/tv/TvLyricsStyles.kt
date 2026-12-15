@@ -65,11 +65,11 @@ import com.prism.music.ui.theme.PrismIcons
 fun BoxScope.TvLyricsStyleChoice(current: LyricsStyle, onPick: (LyricsStyle) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     var shown by remember { mutableStateOf(current) }
-    Row(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.6f)).testTag(TAG_LYRICS_STYLE)) {
+    Row(Modifier.matchParentSize().background(tvThemeScrim()).testTag(TAG_LYRICS_STYLE)) {
         TvLyricsStyleExample(shown, Modifier.weight(0.55f).fillMaxHeight())
         Column(
             // Solid: Settings' rows didn't belong showing through the choices.
-            Modifier.weight(0.45f).fillMaxHeight().tvGlass(TvShapes.panelStart, TvPanelFill.copy(alpha = 1f))
+            Modifier.weight(0.45f).fillMaxHeight().tvGlass(TvShapes.panelStart, tvThemePanel(1f))
                 .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

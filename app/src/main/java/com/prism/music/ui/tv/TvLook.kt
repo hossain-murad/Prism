@@ -75,6 +75,20 @@ fun tvFocusBorder(shape: Shape, width: androidx.compose.ui.unit.Dp = TV_RING): B
 
 /** Frosted glass's fill on a TV (dark rooms: a light veil over the frost behind). */
 val TvGlassFill = Color.White.copy(alpha = 0.10f)
+/**
+ * A panel over a page in the theme's own color, not black: the page's background lightly tinted with the accent, at
+ * [alpha] (high enough that what's under it doesn't read through). Settings' choices, the info card, the ⋯ menu.
+ */
+@Composable
+fun tvThemePanel(alpha: Float = 0.95f): Color {
+    val s = androidx.tv.material3.MaterialTheme.colorScheme
+    return androidx.compose.ui.graphics.lerp(s.background, s.primary, 0.10f).copy(alpha = alpha)
+}
+
+/** The veil over a page behind a panel, in the theme's background color (not black). */
+@Composable
+fun tvThemeScrim(alpha: Float = 0.6f): Color = androidx.tv.material3.MaterialTheme.colorScheme.background.copy(alpha = alpha)
+
 /** Panels over a page (the queue, a menu, a setting's choices): darker glass, so what's on them reads. */
 val TvPanelFill = Color(0xFF0C0C11).copy(alpha = 0.86f)
 /**
@@ -198,7 +212,7 @@ fun androidx.compose.foundation.layout.BoxScope.TvLightChoice(
     val scheme = androidx.tv.material3.MaterialTheme.colorScheme
     androidx.compose.foundation.layout.Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Transparent, scheme.background.copy(alpha = 0.85f)))))
     androidx.compose.foundation.layout.Column(
-        Modifier.align(androidx.compose.ui.Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.5f).tvGlass(TvShapes.panelStart, TvPanelFill)
+        Modifier.align(androidx.compose.ui.Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.5f).tvGlass(TvShapes.panelStart, tvThemePanel())
             .padding(horizontal = 32.dp, vertical = 27.dp).testTag(TAG_LIGHT),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp, androidx.compose.ui.Alignment.CenterVertically),
     ) {

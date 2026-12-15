@@ -150,10 +150,24 @@ fun TvSettingsPlace(nav: TvNav) {
     var info by remember { mutableStateOf<TvSetting?>(null) }
     var pickingLight by remember { mutableStateOf(false) }
     var pickingLyricsStyle by remember { mutableStateOf(false) }
+    remember { TvPlayerLayout.load(context); true }
+    val playerMine by TvPlayerLayout.mine.collectAsState()
     val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     // For an answer that may come after Settings has closed.
     val app = context.applicationContext
     val sayLater: (String) -> Unit = { Toast.makeText(app, it, Toast.LENGTH_LONG).show() }
+    // A font file picked with Android's file picker (where the TV has one): for the main font, or another language.
+    var pickingLanguage by remember { mutableStateOf(false) }
+    var fontVersion by remember { mutableIntStateOf(0) }
+    val pickFont = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { TvFontImport.import(context, uri, language = pickingLanguage); fontVersion++ }
+    }
+    val chooseFont: (Boolean) -> Unit = { language ->
+        pickingLanguage = language
+        try { pickFont.launch(TvFontImport.FONT_TYPES) }
+        catch (e: android.content.ActivityNotFoundException) { say(TV_NO_PICKER) }
+    }
+    val languageFonts = remember(fontVersion, settings.fontStamp) { com.prism.music.ui.theme.AppFonts.languageFonts() }
     fun percent(v: Float) = tr(R.string.tv_percent, (v * 100).toInt())
     // #535: what the caches hold, read off the main thread (again after a clear).
     var cacheVersion by remember { mutableIntStateOf(0) }
@@ -225,10 +239,54 @@ fun TvSettingsPlace(nav: TvNav) {
         ),
         TvSettingGroup(tr(R.string.text_size), PrismIcons.Visible, emptyList()) to listOf(
             TvSettingRow(TvSetting(tr(R.string.text_size), percent(settings.textScale)), TvSettingAction.Choose(SIZES.map { v -> percent(v) to { c.settings.setTextScale(v) } })),
+            // Your own font, for all text (also: send a .ttf / .otf with LocalSend and open it with Prism).
+            TvSettingRow(
+                TvSetting(
+                    tr(R.string.font),
+                    if (settings.fontChoice == com.prism.music.data.prefs.FontChoice.CUSTOM && com.prism.music.ui.theme.AppFonts.customFile(com.prism.music.ui.theme.AppFonts.FontSlot.APP) != null)
+                        settings.appFontName.ifBlank { tr(R.string.your_font_2) } else settings.fontChoice.label,
+                    info = TV_FONT_HOW,
+                ),
+                TvSettingAction.Run { chooseFont(false) },
+            ),
+            // Fonts for other languages' text (Bengali, Japanese, Hindi…): they draw what the main font can't, the first
+            // in the list that can; added, moved up or taken away here.
+            TvSettingRow(
+                TvSetting("Fonts for other languages", languageFonts.joinToString(", ") { it.name }.ifEmpty { "None" }, info = TV_FONT_HOW),
+                TvSettingAction.Choose(buildList {
+                    add("Add a font file" to { chooseFont(true) })
+                    languageFonts.forEachIndexed { i, f ->
+                        if (i > 0) add("Move up: ${f.name}" to { TvFontImport.moveUp(context, f.id); fontVersion++ })
+                        add("Remove: ${f.name}" to { TvFontImport.remove(context, f.id); fontVersion++ })
+                    }
+                }),
+            ),
         ),
         // The highlights' light: Spectrum or White light (monochrome), the phone's own Color setting.
         TvSettingGroup(tr(R.string.colors), PrismIcons.Palette, emptyList()) to listOf(
             TvSettingRow(TvSetting(tr(R.string.colors), settings.lightStyle.label), TvSettingAction.Run { pickingLight = true }),
+        ),
+        // Everything about the look (theme, colors, fonts, icons, the progress bar, the player's background) comes from
+        // the phone: only the phone can send it, so this says where its button is. New icons show once Prism restarts,
+        // which it does by itself when a look brings them.
+        // Which player shows: Modern (yours), or Prism (the official one).
+        TvSettingGroup("Player", PrismIcons.Play, emptyList()) to listOf(
+            TvSettingRow(
+                TvSetting("Player layout", if (playerMine) "Modern" else "Prism"),
+                TvSettingAction.Choose(listOf(
+                    "Modern" to { TvPlayerLayout.set(context, true) },
+                    "Prism" to { TvPlayerLayout.set(context, false) },
+                )),
+            ),
+        ),
+        TvSettingGroup(tr(R.string.looks), PrismIcons.Palette, emptyList()) to listOf(
+            TvSettingRow(
+                TvSetting(
+                    "Import look from phone", "Theme, colors, fonts, icons, progress bar and background",
+                    info = IMPORT_LOOK_HOW,
+                ),
+                TvSettingAction.Run { info = TvSetting("Import look from phone", info = IMPORT_LOOK_HOW) },
+            ),
         ),
         // #535: TV boxes have little room (8 GB); the caches can be emptied here, with OK on a confirmation.
         TvSettingGroup(tr(R.string.tv_storage), PrismIcons.Delete, emptyList()) to listOf(
@@ -295,6 +353,34 @@ fun TvSettingsPlace(nav: TvNav) {
             }
         }
     }
+}
+
+/** Fonts on the TV: the two ways in. */
+private const val TV_FONT_HOW =
+    "Send a .ttf or .otf font to this TV with LocalSend, open it on the TV and choose Prism Dev: it asks whether it's " +
+        "your main font or a font for another language.\n\nOr pick the file here (on TVs that have Android's file picker).\n\n" +
+        "Fonts for other languages (Bengali, Japanese, Hindi…) draw the text your main font can't: song titles, artists " +
+        "and lyrics. When two can draw the same text (Chinese and Japanese), the higher one in the list is used. " +
+        "Android 10 or newer."
+
+/** Said when this TV has no file picker. */
+private const val TV_NO_PICKER =
+    "This TV has no file picker. Send the font with LocalSend, open it on the TV and choose Prism Dev."
+
+/** How to send the phone's look here (the phone starts it; the TV can't ask for it). */
+private const val IMPORT_LOOK_HOW =
+    "On your phone, open Prism and play something. In the player, tap the speaker button, and under Prism devices " +
+        "choose this TV. In the remote that opens, tap \"Send my look\".\n\n" +
+        "Everything comes over: theme, colors, built-in fonts, icon style, the progress bar's style and color, and how " +
+        "the background moves. If the icons change, Prism restarts by itself to show them.\n\n" +
+        "A font you imported yourself on the phone can't be sent."
+
+/** Starts Prism again (a Look's icons are drawn as Prism starts). */
+internal fun tvRestart(context: android.content.Context) {
+    val launch = context.packageManager.getLeanbackLaunchIntentForPackage(context.packageName)
+        ?: context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    context.startActivity(android.content.Intent.makeRestartActivityTask(launch.component).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    Runtime.getRuntime().exit(0)
 }
 
 /** A panel's own focus memory (a screen key of its own). */
